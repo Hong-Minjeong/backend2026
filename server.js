@@ -24,7 +24,8 @@ const connection = mysql.createConnection({
   host: 'mariadb',
   user: 'root',
   password: '1234',
-  database: 'green'
+  database: 'green',
+  dateStrings: true
 });
 
 // 접속 실패/성공시 메세지 띄우기
