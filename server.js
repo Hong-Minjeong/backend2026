@@ -23,7 +23,7 @@ app.use(express.json()); //req.body를 제대로 읽기 위함
 const connection = mysql.createConnection({
   host: 'mariadb',
   user: 'root',
-  password: '',
+  password: '1234',
   database: 'green'
 });
 
