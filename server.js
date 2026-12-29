@@ -1,6 +1,7 @@
 // ==================================================
 // 1. 기본 설정
 // ==================================================
+require('dotenv').config();
 const express = require('express'); //익스프레스 기본 라우팅
 const cors = require('cors'); //교차출처공유
 const mysql = require('mysql');
@@ -21,11 +22,10 @@ app.use(express.json()); //req.body를 제대로 읽기 위함
 
 // DB 정보 설정
 const connection = mysql.createConnection({
-  host: 'mariadb',
-  user: 'root',
-  password: '1234',
-  database: 'green',
-  dateStrings: true
+  host: process.env.DB_HOST,
+  user: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  database: process.env.DB_NAME
 });
 
 // 접속 실패/성공시 메세지 띄우기
@@ -192,7 +192,7 @@ app.get('/bookstore/:CODE', (req, res) => {
 app.post('/book_store', (req, res) => {
   const { NAME, AREA1, AREA2, AREA3, BOOK_CNT, OWNER_NM, TEL_NUM } = req.body;
 
-  if (!NAME || !AREA1 || !AREA2 || !AREA3 || !BOOK_CNT || !OWNER_NM || !TEL_NUM) {
+  if (!NAME || !AREA1 || !AREA2 || !AREA3 || BOOK_CNT === undefined || BOOK_CNT=== '' || BOOK_CNT== null || !OWNER_NM || !TEL_NUM) {
     return res.status(400).json({ err: "필수 항목이 누락되었습니다. 다시 확인하세요." });
   }
 
@@ -239,10 +239,13 @@ app.delete('/book_store/:CODE', (req, res) => {
     //? : 사용자가 입력한 코드값 
     'DELETE FROM book_store WHERE CODE = ?',
     [CODE],
-    (err) => {
+    (err, result) => {
       if (err) {
         console.log('삭제오류 : ', err);
         return res.status(500).json({ err: '상품 삭제 실패' });
+      }
+      if (result.affectedRows === 0) {
+        return res.status(404).json({ err: '해당 데이터 없음' });
       }
       res.json({ success: true });
     }
@@ -330,10 +333,13 @@ app.delete('/fruits/:num', (req, res) => {
   const { num } = req.params;
   connection.query(
     'DELETE FROM fruits WHERE num=?', [num],
-    (err) => {
+    (err, result) => {
       if (err) {
-        console.log('삭제오류:', err);
+        console.log('삭제오류 : ', err);
         return res.status(500).json({ err: '상품 삭제 실패' });
+      }
+      if (result.affectedRows === 0) {
+        return res.status(404).json({ err: '해당 데이터 없음' });
       }
       res.json({ success: true });
     }
@@ -353,9 +359,6 @@ app.get('/noodle', (req, res) => {
       return res.status(500).json({ err: 'DB 조회 실패' });
     }
 
-    if (results.length == 0) {
-      return res.status(404).json({ err: '해당자료가 존재하지 않습니다.' });
-    }
     res.json(results);
   });
 });
@@ -425,10 +428,13 @@ app.delete('/noodle/:num', (req, res) => {
   const { num } = req.params;
   connection.query(
     'DELETE FROM noodle WHERE num=?', [num],
-    (err) => {
+    (err, result) => {
       if (err) {
-        console.log('삭제오류:', err);
+        console.log('삭제오류 : ', err);
         return res.status(500).json({ err: '상품 삭제 실패' });
+      }
+      if (result.affectedRows === 0) {
+        return res.status(404).json({ err: '해당 데이터 없음' });
       }
       res.json({ success: true });
     }
@@ -444,7 +450,12 @@ app.delete('/noodle/:num', (req, res) => {
 app.post('/register', async (req, res) => {
   const { username, password } = req.body;
 
-  const hash = await bycrypt.hash(password, 10);
+  if (!username?.trim() || !password || password.length < 4) {
+    return res.status(400).json({ error: '아이디와 비밀번호(4자 이상)를 입력해주세요.' });
+  }
+
+  try {
+    const hash = await bycrypt.hash(password, 10);
 
   //db에 데이터입력을 위한 
   connection.query(
@@ -458,6 +469,10 @@ app.post('/register', async (req, res) => {
       res.json({ success: true });
     }
   )
+  }catch(e) {
+    console.log('서버 에러:', e);
+    res.status(500).json({ error: '서버 오류' });
+  }
 })
 
 // 로그인
@@ -485,13 +500,7 @@ app.post('/login', (req, res) => {
     })
 })
 
-// 회원 조회
-app.get('/users', (req, res) => {
-  connection.query('SELECT id FROM users', (err, results) => {
-    if (err) return res.status(500).json({ error: '회원 조회 실패' });
-    res.json(results);
-  });
-});
+// 회원 조회 (ID 노출 방지를 위해 /counts 집계 API로 대체)
 
 
 // ==================================================
@@ -550,13 +559,7 @@ app.post('/login2', (req, res) => {
 
 })
 
-// 회원 조회
-app.get('/users2', (req, res) => {
-  connection.query('SELECT id FROM users2', (err, results) => {
-    if (err) return res.status(500).json({ error: '회원 조회 실패' });
-    res.json(results);
-  });
-});
+// 회원 조회 (ID 노출 방지를 위해 /counts 집계 API로 대체)
 
 // ==================================================
 // 10. 문의사항 (question)
@@ -600,7 +603,31 @@ app.get('/api/question', (req, res) => {
 
 
 // ==================================================
-// 11. 서버 실행 (npm run dev)
+// 11. 전체 개수 집계 (뱃지 카운트 전용)
+// ==================================================
+app.get('/counts', (req, res) => {
+  const sql = `
+    SELECT
+      (SELECT COUNT(*) FROM goods) AS goods,
+      (SELECT COUNT(*) FROM book_store) AS book_store,
+      (SELECT COUNT(*) FROM fruits) AS fruits,
+      (SELECT COUNT(*) FROM noodle) AS noodle,
+      (SELECT COUNT(*) FROM question) AS question,
+      (SELECT COUNT(*) FROM users) AS users,
+      (SELECT COUNT(*) FROM users2) AS users2
+  `;
+  connection.query(sql, (err, results) => {
+    if (err) {
+      console.log('개수 조회 오류:', err);
+      return res.status(500).json({ error: '개수 조회 실패' });
+    }
+    res.json(results[0]);
+  });
+});
+
+
+// ==================================================
+// 12. 서버 실행 (npm run dev)
 // ==================================================
 
 // 실행시 콘솔에 내용 출력
