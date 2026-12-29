@@ -22,10 +22,10 @@ app.use(express.json()); //req.body를 제대로 읽기 위함
 
 // DB 정보 설정
 const connection = mysql.createConnection({
-  host: process.env.DB_HOST,
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME
+  host: process.env.DB_HOST || 'mariadb',
+  user: process.env.DB_USER || 'root',,
+  password: process.env.DB_PASSWORD || '1234',
+  database: process.env.DB_NAME || 'green',
 });
 
 // 접속 실패/성공시 메세지 띄우기
